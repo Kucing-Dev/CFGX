@@ -1,0 +1,12 @@
+{
+  "langrev": "1",
+  "warnings": ["no-unused"],
+  "dependencies": [],
+  "authors": ["lab"],
+  "version": "0.1.0",
+  "sources": ["src/**"],
+  "output": "build",
+  "targets": {
+    "cfgx": { "type": "executable" }
+  }
+}
