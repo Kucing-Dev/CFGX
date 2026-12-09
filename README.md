@@ -9,9 +9,9 @@
  ╚═════╝╚═╝      ╚═════╝ ╚═╝  ╚═╝
 ```
  
-**Malware Config Extractor Framework** ditulis dengan [C3](https://c3-lang.org)
+**Malware Config Extractor Framework** written in [C3](https://c3-lang.org)
  
-Ekstraksi statis C2, token, kunci, dan indikator perilaku dari sampel RAT / stealer, tanpa mengeksekusinya.
+Static extraction of C2 endpoints, tokens, keys and behavior indicators from RAT / stealer samples, without ever executing them.
  
 ![language](https://img.shields.io/badge/language-C3-5c7cfa) ![type](https://img.shields.io/badge/analysis-static-2f9e44) ![version](https://img.shields.io/badge/version-0.2-7048e8)
  
@@ -19,38 +19,38 @@ Ekstraksi statis C2, token, kunci, dan indikator perilaku dari sampel RAT / stea
  
 ---
  
-> ⚠️ **Hanya untuk analisis defensif.** Gunakan CFGX untuk riset, threat intelligence, dan lab CTF di lingkungan yang terisolasi (VM sandbox, tanpa jaringan atau host-only). CFGX tidak pernah menjalankan sampel, hanya membacanya sebagai byte. Jangan meng-commit sampel malware asli ke repositori ini.
+> ⚠️ **For defensive analysis only.** Use CFGX for research, threat intelligence and CTF labs inside an isolated environment (sandbox VM, no network or host-only). CFGX never executes a sample, it only reads it as raw bytes. Do not commit real malware samples to this repository.
  
-## Fitur
+## Features
  
-**Ekstraksi IOC**
-- IPv4 (dengan port), URL, dan domain C2
-- Domain DDNS / tunnel (duckdns, no-ip, ngrok, trycloudflare) dengan confidence lebih tinggi
-- Telegram bot token dan Discord webhook
-- Alamat wallet kripto (ETH, BTC)
-- Kandidat kunci enkripsi (hex 32/64 karakter dan base64), confidence naik jika ada kata seperti `key`, `aes`, atau `secret` di dekatnya
+**IOC extraction**
+- IPv4 (with port), URLs and C2 domains
+- Dynamic DNS / tunnel domains (duckdns, no-ip, ngrok, trycloudflare) get higher confidence
+- Telegram bot tokens and Discord webhooks
+- Crypto wallet addresses (ETH, BTC)
+- Encryption key candidates (32/64-char hex and base64); confidence goes up when words like `key`, `aes` or `secret` appear nearby
  
-**Layer decoding**
-- String ASCII dan UTF-16LE (string .NET dan Windows)
-- Payload base64 tersembunyi, di-decode lalu dipindai ulang
-- Brute-force XOR 1 byte (255 kunci)
-- XOR berulang dan RC4 dengan kunci yang kamu berikan
+**Decoding layers**
+- ASCII and UTF-16LE strings (.NET and Windows strings)
+- Hidden base64 payloads, decoded and re-scanned
+- Single-byte XOR brute force (255 keys)
+- Repeating XOR and RC4 with a key you supply
  
-**Analisis**
-- Deteksi keluarga lewat string penanda: AsyncRAT, Quasar, Remcos, njRAT, RedLine, Raccoon, AgentTesla, Lumma
-- ~37 indikator perilaku: pencurian kredensial, persistence, anti-VM, reverse shell, ransomware, izin Android berbahaya
-- Skor risiko 0–100 dengan label `LOW SIGNAL`, `SUSPICIOUS`, `LIKELY MALICIOUS`, `HIGH RISK`
-- Deteksi format file (PE, ELF, DEX, APK/ZIP) dan peta entropi
-- Filter noise untuk domain library umum
+**Analysis**
+- Family detection through marker strings: AsyncRAT, Quasar, Remcos, njRAT, RedLine, Raccoon, AgentTesla, Lumma
+- ~37 behavior indicators: credential theft, persistence, anti-VM, reverse shells, ransomware, dangerous Android permissions
+- Risk score 0–100 with `LOW SIGNAL`, `SUSPICIOUS`, `LIKELY MALICIOUS`, `HIGH RISK` verdicts
+- File format detection (PE, ELF, DEX, APK/ZIP) and an entropy map
+- Noise filter for common library domains
  
 **Output**
-- Tampilan terminal berpanel dengan banner ASCII dan warna
-- IOC di-defang secara default (`hxxp`, `[.]`)
-- Mode JSON untuk otomasi
+- Panel-style terminal UI with an ASCII banner and colors
+- IOCs are defanged by default (`hxxp`, `[.]`)
+- JSON mode for automation
  
-## Instalasi
+## Installation
  
-Butuh compiler C3 versi **0.7.x** (`c3c`). Pasang dari [c3-lang.org](https://c3-lang.org), lalu:
+Requires the C3 compiler **0.7.x** (`c3c`). Install it from [c3-lang.org](https://c3-lang.org), then:
  
 ```bash
 git clone https://github.com/Kucing-Dev/CFGX.git
@@ -58,116 +58,117 @@ cd CFGX
 c3c build
 ```
  
-Hasil build ada di `build/cfgx`.
+The binary is written to `build/cfgx`.
  
-## Penggunaan
+## Usage
  
 ```bash
-./build/cfgx <sampel> [opsi]
+./build/cfgx <sample> [options]
 ```
  
-Menampilkan menu bantuan:
+Show the help menu:
  
 ```bash
 ./build/cfgx --help
 ```
  
-Menjalankan `./build/cfgx` tanpa sampel juga menampilkan bantuan.
+Running `./build/cfgx` without a sample also prints the help menu.
  
-### Opsi
+### Options
  
-| Opsi | Fungsi |
+| Option | Description |
 |---|---|
-| `--json` | Output JSON, nilai mentah (tidak di-defang) |
-| `--refang` | Tampilkan IOC mentah di terminal |
-| `--no-color` | Output polos tanpa warna |
-| `--private` | Sertakan IP private/reserved |
-| `--min-conf N` | Confidence minimum 0–100 (default `50`, pakai `40` untuk deep mode) |
-| `--no-xor` | Lewati brute-force XOR (lebih cepat) |
-| `--xor-key HEX` | Coba kunci XOR berulang, contoh `5a3c` |
-| `--rc4-key TEKS` | Coba dekripsi RC4 dengan kunci ini |
-| `-h`, `--help` | Tampilkan bantuan |
+| `--json` | JSON output, raw values (not defanged) |
+| `--refang` | Show raw IOCs in the terminal |
+| `--no-color` | Plain output without colors |
+| `--private` | Keep private/reserved IPv4 ranges |
+| `--min-conf N` | Minimum confidence 0–100 (default `50`, use `40` for deep mode) |
+| `--no-xor` | Skip single-byte XOR brute force (faster) |
+| `--xor-key HEX` | Also try a repeating XOR key, e.g. `5a3c` |
+| `--rc4-key TEXT` | Also try RC4 decryption with this key |
+| `-h`, `--help` | Show the help menu |
  
-### Contoh
+### Examples
  
 ```bash
-./build/cfgx sampel.exe                       # scan standar
-./build/cfgx sampel.elf --min-conf 40         # deep mode
-./build/cfgx sampel.bin --json > hasil.json   # keluaran untuk otomasi
-./build/cfgx sampel.bin --rc4-key rahasia --xor-key 5a3c
+./build/cfgx sample.exe                       # standard scan
+./build/cfgx sample.elf --min-conf 40         # deep mode
+./build/cfgx sample.bin --json > result.json  # machine-readable output
+./build/cfgx sample.bin --rc4-key secret --xor-key 5a3c
 ```
  
 ### APK (Android)
  
-APK adalah file ZIP, jadi isinya harus diekstrak dulu agar string di `classes.dex` terbaca:
+An APK is a ZIP archive, so extract it first to make the strings in `classes.dex` readable:
  
 ```bash
-unzip sampel.apk -d out/
+unzip sample.apk -d out/
 ./build/cfgx out/classes.dex
 ./build/cfgx out/AndroidManifest.xml
-./build/cfgx out/assets/NAMAFILE
+./build/cfgx out/assets/FILENAME
 ```
  
-Periksa juga `classes2.dex`, `res/raw/`, dan `lib/*.so`. `unzip` hanya membongkar file, tidak menjalankan apa pun.
+Also check `classes2.dex`, `res/raw/` and `lib/*.so`. `unzip` only unpacks files and never runs anything.
  
-## Cara kerja
+## How it works
  
 ```
-sampel ──► raw strings ──► base64 decode ──► klasifikasi IOC ──┐
-              │                                                ├──► verdict + laporan
-              ├─► XOR 1 byte (brute force) ──► klasifikasi ────┤
-              ├─► XOR berulang (opsional)  ──► klasifikasi ────┤
-              └─► RC4 (opsional)           ──► klasifikasi ────┘
+sample ──► raw strings ──► base64 decode ──► IOC classifier ──┐
+              │                                               ├──► verdict + report
+              ├─► XOR single byte (brute force) ──► classify ─┤
+              ├─► repeating XOR (optional)      ──► classify ─┤
+              └─► RC4 (optional)                ──► classify ─┘
 ```
  
-Setiap layer memakai pengklasifikasi yang sama (IP, URL, domain, token, wallet, kunci), pencocok keluarga, dan pencocok indikator perilaku. Transformasi XOR dan RC4 dilakukan di tempat dan dipulihkan setelah dipindai.
+Every layer feeds the same classifier (IP, URL, domain, token, wallet, key), family matcher and behavior matcher. XOR and RC4 transforms run in place and are restored after scanning.
  
-## Struktur proyek
+## Project layout
  
 ```
 src/types.c3      Finding, Kind, Layer, Options
-src/util.c3       helper, entropi, parsing, deteksi format
+src/util.c3       helpers, entropy, parsing, format detection
 src/crypto.c3     xor / xor-key / rc4 (in place)
-src/scanner.c3    string carving + pengklasifikasi IOC
-src/family.c3     registri keluarga malware (tabel MARKERS)
-src/behavior.c3   tabel indikator perilaku (BEHS)
-src/ui.c3         UI terminal (banner, panel, gauge, sparkline)
-src/report.c3     laporan terminal dan keluaran JSON
-src/main.c3       CLI dan alur layer
+src/scanner.c3    string carving + IOC classifier
+src/family.c3     malware family registry (MARKERS table)
+src/behavior.c3   behavior indicator table (BEHS)
+src/ui.c3         terminal UI (banner, panels, gauges, sparkline)
+src/report.c3     terminal report and JSON output
+src/main.c3       CLI and layer pipeline
 ```
  
-## Menambah keluarga atau indikator
+## Extending
  
-**Keluarga baru:** tambahkan baris ke `MARKERS` dan namanya ke `NAMES` di `src/family.c3`.
+**New family:** add a row to `MARKERS` and its name to `NAMES` in `src/family.c3`.
  
 ```c3
-{ "NamaKeluarga", "rat", "string-penanda", 3 },
+{ "FamilyName", "rat", "marker-string", 3 },
 ```
  
-**Indikator perilaku baru:** tambahkan baris ke `BEHS` di `src/behavior.c3`.
+**New behavior indicator:** add a row to `BEHS` in `src/behavior.c3`.
  
 ```c3
-{ "stealer", "Label yang tampil", "string yang dicari", 3 },
+{ "stealer", "Label shown in report", "string to search for", 3 },
 ```
  
-String penanda bawaan masih heuristik. Cocokkan dengan sampel dan laporan threat intel yang kamu percaya sebelum mengandalkannya.
+The bundled marker strings are heuristics. Check them against samples and threat reports you trust before relying on them.
  
-**Layer decoding baru:** tambahkan nilai pada enum `Layer`, tulis transformasi in-place di `src/crypto.c3`, lalu panggil `scanner::scan` dari `src/main.c3`.
+**New decoding layer:** add a value to the `Layer` enum, write the in-place transform in `src/crypto.c3`, then call `scanner::scan` from `src/main.c3`.
  
-## Batasan
+## Limitations
  
-- Analisis bersifat statis dan berbasis heuristik. Hasil kunci enkripsi hanyalah **kandidat**, verifikasi manual diperlukan.
-- Sampel yang di-pack (UPX, ConfuserEx, Themida, VMProtect) harus di-unpack dulu.
-- Config terenkripsi AES yang kuncinya diturunkan di dalam kode belum didukung. Itu butuh decoder khusus per keluarga.
-- String yang dibangun saat runtime (stack strings) dan obfuscator string tidak terbaca.
-- Brute-force XOR dibatasi untuk file maksimal 16 MB.
-- Skor risiko hanya perkiraan kasar, bukan vonis.
+- Analysis is static and heuristic. Encryption keys in the output are **candidates only**; verify them manually.
+- Packed samples (UPX, ConfuserEx, Themida, VMProtect) must be unpacked first.
+- AES-encrypted configs whose key is derived inside the code are not supported; that needs a dedicated per-family decoder.
+- Runtime-built strings (stack strings) and string obfuscators are not readable.
+- XOR brute force is limited to files up to 16 MB.
+- The risk score is a rough estimate, not a verdict.
  
-## Kontribusi
+## Contributing
  
-Issue dan pull request diterima, terutama untuk penanda keluarga baru, indikator perilaku, dan decoder per keluarga. Sertakan hash sampel (SHA-256), bukan sampelnya.
+Issues and pull requests are welcome, especially new family markers, behavior indicators and per-family decoders. Include sample hashes (SHA-256), not the samples themselves.
  
-## Lisensi
+## License
  
-MIT. Lihat berkas `LICENSE`.
+MIT. See the `LICENSE` file.
+ 
  
