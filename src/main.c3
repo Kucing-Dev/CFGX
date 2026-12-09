@@ -1,6 +1,6 @@
 module cfgx_app;
 import std::io, std::io::file;
-import cfgx::types, cfgx::ui, cfgx::util, cfgx::crypto, cfgx::scanner, cfgx::report;
+import cfgx::types, cfgx::ui, cfgx::util, cfgx::crypto, cfgx::scanner, cfgx::report, cfgx::pe;
 
 fn void usage()
 {
@@ -123,9 +123,13 @@ fn int main(String[] args)
 	FindingList findings;
 	defer findings.free();
 
+	pe::parse(data);
+
 	if (!o.json)
 	{
 		report::ui_header(path, data, util::detect_format(data));
+		report::ui_pe();
+		report::ui_pe_resources();
 		report::pipeline_open();
 	}
 

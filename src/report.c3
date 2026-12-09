@@ -1,6 +1,6 @@
 module cfgx::report;
 import std::io;
-import cfgx::types, cfgx::ui, cfgx::util, cfgx::family, cfgx::behavior;
+import cfgx::types, cfgx::ui, cfgx::util, cfgx::family, cfgx::behavior, cfgx::pe;
 
 fn bool is_endpoint(Kind k) => k == Kind.IPV4 || k == Kind.URL || k == Kind.DOMAIN;
 
@@ -142,6 +142,7 @@ fn uint risk_score(FindingList* list, Options* o)
 	}
 	if (ep > 4) { ep = 4; }
 	s += ep * 8;
+	s += pe::risk_points();
 	if (s > 100) { s = 100; }
 	return s;
 }
@@ -227,7 +228,10 @@ fn void ui_group(String title, String accent, FindingList* list, bool endpoints,
 			ui::rail();
 			io::printf("%s╰─%s %s", ui::p(ui::GRAY), ui::p(ui::RST), f.layer.label());
 			if (f.layer == Layer.XOR1) { io::printf(" 0x%02x", f.layer_key); }
-			io::printf(" %s·%s @0x%08x  ", ui::p(ui::GRAY), ui::p(ui::RST), f.offset);
+			io::printf(" %s·%s @0x%08x", ui::p(ui::GRAY), ui::p(ui::RST), f.offset);
+			String rg = pe::region_of(f.offset);
+			if (rg.len > 0) { io::printf(" %s·%s %s%s%s", ui::p(ui::GRAY), ui::p(ui::RST), ui::p(ui::CYAN), rg, ui::p(ui::RST)); }
+			io::print("  ");
 			ui::conf_bar(f.conf, 10);
 			io::printn("");
 		}
@@ -301,7 +305,9 @@ fn void json(String path, char[] data, FindingList* list, Options* o)
 {
 	io::print("{\"file\":");
 	json_str(path);
-	io::printf(",\"format\":\"%s\",\"size\":%d,\"entropy\":%.3f,\"risk\":%d,\"families\":[", util::detect_format(data), data.len, util::entropy(data), risk_score(list, o));
+	io::printf(",\"format\":\"%s\",\"size\":%d,\"entropy\":%.3f,\"risk\":%d,\"pe\":", util::detect_format(data), data.len, util::entropy(data), risk_score(list, o));
+	json_pe();
+	io::print(",\"families\":[");
 	family::Match[16] m;
 	usz n = family::detect(&m);
 	for (usz i = 0; i < n; i++)
@@ -331,7 +337,234 @@ fn void json(String path, char[] data, FindingList* list, Options* o)
 		first = false;
 		io::printf("{\"type\":\"%s\",\"value\":", f.kind.json_name());
 		json_str(f.str());
-		io::printf(",\"layer\":\"%s\",\"key\":%d,\"offset\":%d,\"confidence\":%d}", f.layer.label(), f.layer_key, f.offset, f.conf);
+		io::printf(",\"layer\":\"%s\",\"key\":%d,\"offset\":%d,\"region\":\"%s\",\"confidence\":%d}", f.layer.label(), f.layer_key, f.offset, pe::region_of(f.offset), f.conf);
 	}
 	io::printn("]}");
+}
+
+
+fn String ent_color(double e)
+{
+	if (e >= 7.2) return ui::RED;
+	if (e >= 6.5) return ui::YELLOW;
+	return ui::GREEN;
+}
+
+fn void ui_pe()
+{
+	if (!pe::g_valid) return;
+	ui::panel_open("PE STRUCTURE", ui::PURPLE);
+
+	ui::key("type");
+	String kind = "EXE";
+	if (pe::g_dll) { kind = "DLL"; }
+	io::printf("%s%s%s %s·%s %s %s·%s %s", ui::p(ui::BOLD), kind, ui::p(ui::RST), ui::p(ui::GRAY), ui::p(ui::RST), pe::machine_name(), ui::p(ui::GRAY), ui::p(ui::RST), pe::subsystem_name());
+	if (pe::g_dotnet) { io::printf(" %s·%s %s.NET%s", ui::p(ui::GRAY), ui::p(ui::RST), ui::p(ui::CYAN), ui::p(ui::RST)); }
+	io::printn("");
+
+	ui::key("compiled");
+	if (pe::g_timestamp == 0)
+	{
+		io::printfn("%snot set (zeroed)%s", ui::p(ui::YELLOW), ui::p(ui::RST));
+	}
+	else
+	{
+		int[6] t;
+		pe::ts_parts(pe::g_timestamp, &t);
+		io::printf("%04d-%02d-%02d %02d:%02d:%02d UTC", t[0], t[1], t[2], t[3], t[4], t[5]);
+		if (!pe::ts_plausible()) { io::printf("  %s(implausible, possibly forged)%s", ui::p(ui::YELLOW), ui::p(ui::RST)); }
+		io::printn("");
+	}
+
+	ui::key("entry");
+	io::printfn("0x%08x  in %s", pe::g_entry, pe::entry_section());
+
+	ui::key("signature");
+	if (pe::g_cert_size > 0)
+	{
+		io::printfn("Authenticode present %s(not verified)%s", ui::p(ui::GRAY), ui::p(ui::RST));
+	}
+	else
+	{
+		io::printfn("%sunsigned%s", ui::p(ui::GRAY), ui::p(ui::RST));
+	}
+
+	ui::key("sections");
+	io::printfn("%d", pe::g_nsecs);
+	usz ns = (usz)pe::g_nsecs;
+	for (usz i = 0; i < ns; i++)
+	{
+		ui::rail();
+		io::print("  ");
+		String nm = pe::sec_name(i);
+		io::printf("%s%s%s", ui::p(ui::WHITE), nm, ui::p(ui::RST));
+		usz nl = (usz)nm.len;
+		ui::spaces(nl < 9 ? 9 - nl : 1);
+		uint kb = (pe::g_secs[i].rsize + 1023) / 1024;
+		usz dg = 1;
+		uint tmp = kb;
+		while (tmp >= 10) { tmp = tmp / 10; dg++; }
+		ui::spaces(dg < 6 ? 6 - dg : 0);
+		io::printf("%d KB  ", kb);
+		double e = pe::g_secs[i].ent;
+		uint pct = (uint)(e / 8.0 * 100.0);
+		ui::gauge(pct, 8, ent_color(e));
+		io::printf(" %s%.2f%s  ", ui::p(ent_color(e)), e, ui::p(ui::RST));
+		uint ch = pe::g_secs[i].chars;
+		io::printf("%s", ui::p(ui::GRAY));
+		if ((ch & 0x40000000) != 0) { io::print("R"); } else { io::print("-"); }
+		if ((ch & 0x80000000) != 0) { io::print("W"); } else { io::print("-"); }
+		if ((ch & 0x20000000) != 0) { io::print("X"); } else { io::print("-"); }
+		io::printfn("%s", ui::p(ui::RST));
+	}
+
+	ui::key("overlay");
+	if (pe::g_overlay_size == 0)
+	{
+		io::printfn("%snone%s", ui::p(ui::GRAY), ui::p(ui::RST));
+	}
+	else
+	{
+		io::printf("0x%08x · %d bytes · entropy %.2f", pe::g_overlay_off, pe::g_overlay_size, pe::g_overlay_ent);
+		String ok = pe::kind_label(pe::g_overlay_kind);
+		if (ok.len > 0) { io::printf("  %s⚑ %s%s", ui::p(ui::RED), ok, ui::p(ui::RST)); }
+		io::printn("");
+	}
+
+	ui::key("imports");
+	io::printfn("%d DLL(s) · %d function(s)", pe::g_ndlls, pe::g_nfuncs);
+	usz nd = (usz)pe::g_ndlls;
+	if (nd > 12) { nd = 12; }
+	for (usz i = 0; i < nd; i++)
+	{
+		ui::rail();
+		io::print("  ");
+		String dn = pe::dll_name(i);
+		io::printf("%s%s%s", ui::p(ui::WHITE), dn, ui::p(ui::RST));
+		usz dl = (usz)dn.len;
+		ui::spaces(dl < 22 ? 22 - dl : 1);
+		io::printfn("%s%d%s", ui::p(ui::GRAY), pe::g_dlls[i].count, ui::p(ui::RST));
+	}
+
+	ui::key("capabilities");
+	uint caps = 0;
+	usz ncap = (usz)pe::CAP_NAMES.len;
+	for (usz c = 0; c < ncap; c++)
+	{
+		if (!pe::cap_active((uint)c)) continue;
+		if (caps > 0) { ui::key(""); }
+		caps++;
+		io::printfn("%s⚑ %s%s", ui::p(ui::YELLOW), pe::CAP_NAMES[c], ui::p(ui::RST));
+	}
+	if (caps == 0) { io::printfn("%sno notable import combinations%s", ui::p(ui::GRAY), ui::p(ui::RST)); }
+
+	ui::key("packing");
+	if (pe::g_npack == 0)
+	{
+		io::printfn("%sno packing indicators%s", ui::p(ui::GREEN), ui::p(ui::RST));
+	}
+	else
+	{
+		io::printfn("%s%d indicator(s)%s", ui::p(ui::YELLOW), pe::g_npack, ui::p(ui::RST));
+		for (uint i = 0; i < pe::g_npack; i++)
+		{
+			ui::rail();
+			io::printfn("  %s⚠ %s%s", ui::p(ui::YELLOW), pe::g_pack[i], ui::p(ui::RST));
+		}
+	}
+	ui::panel_close();
+}
+
+fn void ui_pe_resources()
+{
+	if (!pe::g_valid || !pe::g_rsrc) return;
+	ui::panel_open("PE RESOURCES", ui::CYAN);
+	uint shown = 0;
+	uint hidden = 0;
+	for (uint i = 0; i < pe::g_nres; i++)
+	{
+		pe::Res r = pe::g_res[i];
+		if (r.type == 1 || r.type == 3 || r.type == 12 || r.type == 14) { hidden++; continue; }
+		if (shown >= 16) { hidden++; continue; }
+		shown++;
+		ui::rail();
+		String tl = pe::res_type_label(r.type);
+		io::printf("%s%s%s", ui::p(ui::WHITE), tl, ui::p(ui::RST));
+		usz tn = (usz)tl.len;
+		ui::spaces(tn < 10 ? 10 - tn : 1);
+		if (r.id == 0xFFFFFFFF)
+		{
+			io::print("named  ");
+		}
+		else
+		{
+			io::printf("#%d  ", r.id);
+		}
+		io::printf("%s%d B%s  entropy %.2f", ui::p(ui::GRAY), r.size, ui::p(ui::RST), r.ent);
+		String kl = pe::kind_label(r.kind);
+		if (kl.len > 0)
+		{
+			io::printf("  %s⚑ %s%s", ui::p(ui::RED), kl, ui::p(ui::RST));
+		}
+		else if (r.ent >= 7.2 && r.size >= 256)
+		{
+			io::printf("  %s⚑ high entropy (encrypted or compressed)%s", ui::p(ui::YELLOW), ui::p(ui::RST));
+		}
+		else if (r.type == 10 || r.type == 0xFFFFFFFF)
+		{
+			io::printf("  %scheck manually (possible config)%s", ui::p(ui::GRAY), ui::p(ui::RST));
+		}
+		io::printn("");
+	}
+	if (shown == 0)
+	{
+		ui::rail();
+		io::printfn("%sonly icons / cursors%s", ui::p(ui::GRAY), ui::p(ui::RST));
+	}
+	if (hidden > 0)
+	{
+		ui::rail();
+		io::printfn("%s+%d more (icons, cursors, extras) not shown · total %d%s", ui::p(ui::GRAY), hidden, pe::g_res_total, ui::p(ui::RST));
+	}
+	ui::panel_close();
+}
+
+fn void json_pe()
+{
+	if (!pe::g_valid)
+	{
+		io::print("null");
+		return;
+	}
+	String dll = "false";
+	if (pe::g_dll) { dll = "true"; }
+	String net = "false";
+	if (pe::g_dotnet) { net = "true"; }
+	io::printf("{\"arch\":\"%s\",\"dll\":%s,\"dotnet\":%s,\"timestamp\":%d,\"entry\":%d,\"sections\":[", pe::machine_name(), dll, net, pe::g_timestamp, pe::g_entry);
+	usz ns = (usz)pe::g_nsecs;
+	for (usz i = 0; i < ns; i++)
+	{
+		if (i > 0) { io::print(","); }
+		io::printf("{\"name\":");
+		json_str(pe::sec_name(i));
+		io::printf(",\"raw_size\":%d,\"entropy\":%.3f}", pe::g_secs[i].rsize, pe::g_secs[i].ent);
+	}
+	io::printf("],\"overlay\":{\"offset\":%d,\"size\":%d,\"entropy\":%.3f},", pe::g_overlay_off, pe::g_overlay_size, pe::g_overlay_ent);
+	io::printf("\"imports\":{\"dlls\":%d,\"functions\":%d},\"resources\":%d,\"capabilities\":[", pe::g_ndlls, pe::g_nfuncs, pe::g_res_total);
+	bool first = true;
+	usz ncap = (usz)pe::CAP_NAMES.len;
+	for (usz c = 0; c < ncap; c++)
+	{
+		if (!pe::cap_active((uint)c)) continue;
+		if (!first) { io::print(","); }
+		first = false;
+		io::printf("\"%s\"", pe::CAP_NAMES[c]);
+	}
+	io::print("],\"packing\":[");
+	for (uint i = 0; i < pe::g_npack; i++)
+	{
+		if (i > 0) { io::print(","); }
+		io::printf("\"%s\"", pe::g_pack[i]);
+	}
+	io::print("]}");
 }

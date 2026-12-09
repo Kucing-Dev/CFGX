@@ -1,0 +1,8 @@
+build/
+tests/
+tools/
+samples/
+lib/
+*.apk
+*.exe
+*.bin
