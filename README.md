@@ -13,7 +13,7 @@
 
 Static extraction of C2 endpoints, tokens, keys and behavior indicators from RAT / stealer samples, without ever executing them.
 
-![language](https://img.shields.io/badge/language-C3-5c7cfa) ![type](https://img.shields.io/badge/analysis-static-2f9e44) ![version](https://img.shields.io/badge/version-0.3-7048e8)
+![language](https://img.shields.io/badge/language-C3-5c7cfa) ![type](https://img.shields.io/badge/analysis-static-2f9e44) ![version](https://img.shields.io/badge/version-0.4-7048e8)
 
 </div>
 
@@ -37,12 +37,13 @@ Static extraction of C2 endpoints, tokens, keys and behavior indicators from RAT
 - Repeating XOR and RC4 with a key you supply
 
 **Analysis**
-- Family detection through marker strings: AsyncRAT, Quasar, Remcos, njRAT, RedLine, Raccoon, AgentTesla, Lumma
+- Family detection through marker strings: AsyncRAT, Quasar, Pulsar, Remcos, njRAT, RedLine, Raccoon, AgentTesla, Lumma
 - ~37 behavior indicators: credential theft, persistence, anti-VM, reverse shells, ransomware, dangerous Android permissions
 - Risk score 0–100 with `LOW SIGNAL`, `SUSPICIOUS`, `LIKELY MALICIOUS`, `HIGH RISK` verdicts
 - File format detection (PE, ELF, DEX, APK/ZIP) and an entropy map
 - **PE parser (EXE/DLL):** sections with per-section entropy and R/W/X flags, imports with capability combinations (network, process injection, runtime API resolution, persistence, crypto, anti-debugging, input capture), resources (RCDATA and embedded PE/ZIP/ELF payloads), overlay, compile timestamp, Authenticode presence and packing indicators (UPX/ASPack/VMProtect section names, high-entropy sections, tiny import table, entry point oddities)
 - Findings in PE files are annotated with where they live (section, resource, overlay)
+- **.NET metadata parser:** CLR header, metadata streams, `#US` user strings (scanned for C2/tokens/keys even when shorter than a normal string run), `#Strings` heap, the ManifestResource table with named managed resources (each scanned separately, with embedded PE/ZIP/ELF and high-entropy payload flags), assembly name, type and method counts, obfuscator signatures (ConfuserEx, SmartAssembly, Dotfuscator, Eazfuscator, Agile.NET, ...) and a "strings are probably encrypted" hint
 - Noise filter for common library domains
 
 **Output**
@@ -134,6 +135,7 @@ src/scanner.c3    string carving + IOC classifier
 src/family.c3     malware family registry (MARKERS table)
 src/behavior.c3   behavior indicator table (BEHS)
 src/pe.c3         PE parser (sections, imports, resources, overlay, packing hints)
+src/dotnet.c3     .NET metadata parser (#US strings, managed resources, obfuscator hints)
 src/ui.c3         terminal UI (banner, panels, gauges, sparkline)
 src/report.c3     terminal report and JSON output
 src/main.c3       CLI and layer pipeline
@@ -156,6 +158,14 @@ src/main.c3       CLI and layer pipeline
 The bundled marker strings are heuristics. Check them against samples and threat reports you trust before relying on them.
 
 **New decoding layer:** add a value to the `Layer` enum, write the in-place transform in `src/crypto.c3`, then call `scanner::scan` from `src/main.c3`.
+
+## Accuracy controls
+
+- For .NET samples, only the `#US` user-string heap and the managed resources are scanned for IOCs; code, `#Strings`, `#Blob` and the other metadata are ignored (they hold type names and version numbers, not config).
+- IPv4 candidates with leading zeros or version-like shapes (`4.2.0.1`, `1.7.3.0`, addresses ending in `.0`) are dropped unless they carry a port or come from a URL; bare IPs found only in XOR-decoded layers are dropped too.
+- Costura.Fody resources (`costura.*.dll.compressed`) are labelled as embedded dependencies, and are not scanned or XOR-brute-forced (they are compressed data).
+- Domain candidates must use consistent letter case and have a non-TLD label of 3+ characters; bare domains found only in XOR-decoded layers must be 8+ characters.
+- The risk score counts only findings with confidence >= 75, and every component is capped.
 
 ## Limitations
 

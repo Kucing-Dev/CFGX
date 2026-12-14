@@ -1,6 +1,6 @@
 module cfgx_app;
 import std::io, std::io::file;
-import cfgx::types, cfgx::ui, cfgx::util, cfgx::crypto, cfgx::scanner, cfgx::report, cfgx::pe;
+import cfgx::types, cfgx::ui, cfgx::util, cfgx::crypto, cfgx::scanner, cfgx::report, cfgx::pe, cfgx::dotnet;
 
 fn void usage()
 {
@@ -124,13 +124,17 @@ fn int main(String[] args)
 	defer findings.free();
 
 	pe::parse(data);
+	dotnet::parse(data);
+	dotnet::scan(data, &findings, o.priv);
 
 	if (!o.json)
 	{
 		report::ui_header(path, data, util::detect_format(data));
 		report::ui_pe();
 		report::ui_pe_resources();
+		report::ui_dotnet();
 		report::pipeline_open();
+		if (dotnet::g_net) { report::ui_step("dotnet", "#US user strings · managed resources", true); }
 	}
 
 	// layer 1: raw strings (ASCII, UTF-16LE) + embedded base64 payloads

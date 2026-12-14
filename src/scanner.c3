@@ -37,6 +37,74 @@ const String[*] KEYWORDS = {
 	"key", "pass", "secret", "salt", "aes", "crypt", "token", "wallet", "bitcoin", "btc", "monero", "xmr",
 };
 
+// ---- offset filters: used for .NET samples, where code and metadata sections are noise ----
+usz[8] g_skip_lo;
+usz[8] g_skip_hi;
+uint g_nskip;
+usz[32] g_allow_lo;
+usz[32] g_allow_hi;
+uint g_nallow;
+
+fn void skip_range(usz lo, usz hi)
+{
+	if (g_nskip < 8 && hi > lo)
+	{
+		g_skip_lo[g_nskip] = lo;
+		g_skip_hi[g_nskip] = hi;
+		g_nskip++;
+	}
+}
+
+fn void allow_range(usz lo, usz hi)
+{
+	if (g_nallow < 32 && hi > lo)
+	{
+		g_allow_lo[g_nallow] = lo;
+		g_allow_hi[g_nallow] = hi;
+		g_nallow++;
+	}
+}
+
+usz[4] g_noxor_lo;
+usz[4] g_noxor_hi;
+uint g_nnoxor;
+
+// XOR-brute-force results are ignored inside these ranges (e.g. the .NET #US heap)
+fn void noxor_range(usz lo, usz hi)
+{
+	if (g_nnoxor < 4 && hi > lo)
+	{
+		g_noxor_lo[g_nnoxor] = lo;
+		g_noxor_hi[g_nnoxor] = hi;
+		g_nnoxor++;
+	}
+}
+
+fn bool in_noxor(usz off)
+{
+	for (uint i = 0; i < g_nnoxor; i++)
+	{
+		if (off >= g_noxor_lo[i] && off < g_noxor_hi[i]) return true;
+	}
+	return false;
+}
+
+// true when an IOC at this file offset must be ignored
+fn bool blocked(usz off)
+{
+	bool skipped = false;
+	for (uint i = 0; i < g_nskip; i++)
+	{
+		if (off >= g_skip_lo[i] && off < g_skip_hi[i]) { skipped = true; }
+	}
+	if (!skipped) return false;
+	for (uint i = 0; i < g_nallow; i++)
+	{
+		if (off >= g_allow_lo[i] && off < g_allow_hi[i]) return false;
+	}
+	return true;
+}
+
 struct Ctx
 {
 	Layer layer;
@@ -53,6 +121,12 @@ struct Ctx
 
 fn void scan(char[] data, Layer layer, uint lkey, FindingList* out, bool priv, bool feed)
 {
+	scan_at(data, 0, layer, lkey, out, priv, feed);
+}
+
+// like scan(), but offsets are reported relative to `base` (file offset of data[0])
+fn void scan_at(char[] data, usz base, Layer layer, uint lkey, FindingList* out, bool priv, bool feed)
+{
 	Ctx c;
 	c.layer = layer;
 	c.lkey = lkey;
@@ -68,7 +142,7 @@ fn void scan(char[] data, Layer layer, uint lkey, FindingList* out, bool priv, b
 		if (!util::is_print(data[i])) { i++; continue; }
 		usz start = i;
 		while (i < n && util::is_print(data[i])) { i++; }
-		if (i - start >= MIN_RUN) { handle_run(&c, data[start:i - start], start); }
+		if (i - start >= MIN_RUN) { handle_run(&c, data[start:i - start], base + start); }
 	}
 
 	// pass 2: UTF-16LE runs (.NET strings, Android binary XML)
@@ -84,7 +158,7 @@ fn void scan(char[] data, Layer layer, uint lkey, FindingList* out, bool priv, b
 				if (cnt < 512) { c.wbuf[cnt] = data[i]; cnt++; }
 				i += 2;
 			}
-			if (cnt >= MIN_RUN) { handle_run(&c, c.wbuf[:cnt], start); }
+			if (cnt >= MIN_RUN) { handle_run(&c, c.wbuf[:cnt], base + start); }
 		}
 		else
 		{
@@ -299,6 +373,15 @@ fn void handle_token(Ctx* c, char[] raw, usz off, bool near)
 	try_b64_payload(c, tok, off);
 }
 
+// version numbers and network addresses that are not real hosts (4.2.0.1, 1.7.3.0, 15.8.0.0, ...)
+fn bool looks_like_version(uint[4] o)
+{
+	if (o[3] == 0) return true;
+	if (o[0] < 32 && o[1] < 16 && o[2] < 16 && o[3] < 16) return true;
+	if (o[0] < 32 && (o[1] == 0 || o[2] == 0)) return true;
+	return false;
+}
+
 fn bool is_private(uint[4] o)
 {
 	if (o[0] == 0 || o[0] == 127 || o[0] >= 224) return true;
@@ -340,6 +423,45 @@ fn bool is_ddns(char[] d)
 	return false;
 }
 
+// plausible hostname shape: letters all one case, and a non-TLD label of 3+ chars
+// (rejects random-looking hits like "2.cC", "dl.Me", "55.SU", "MyApplication.app")
+fn bool domain_shape_ok(char[] s)
+{
+	usz n = util::ulen(s);
+	bool up = false;
+	bool lo = false;
+	usz longest = 0;
+	usz cur = 0;
+	bool[256] seen;
+	uint distinct = 0;
+	for (usz i = 0; i < n; i++)
+	{
+		char ch = s[i];
+		if (util::is_alnum(ch))
+		{
+			char lc = util::lower(ch);
+			if (!seen[lc])
+			{
+				seen[lc] = true;
+				distinct++;
+			}
+		}
+		if (ch >= 'A' && ch <= 'Z') { up = true; }
+		if (ch >= 'a' && ch <= 'z') { lo = true; }
+		if (ch == '.')
+		{
+			if (cur > longest) { longest = cur; }
+			cur = 0;
+		}
+		else
+		{
+			cur++;
+		}
+	}
+	if (up && lo) return false;
+	return longest >= 3 && distinct >= 3;
+}
+
 // returns 0 when not a domain, otherwise the base confidence
 fn uint domain_conf(char[] s)
 {
@@ -363,6 +485,7 @@ fn uint domain_conf(char[] s)
 	}
 	if (!dot || lstart >= sl) return 0;
 	if (is_noise(s)) return 0;
+	if (!domain_shape_ok(s)) return 0;
 	uint cf = tld_conf(s[lstart:sl - lstart]);
 	if (cf == 0) return 0;
 	if (is_ddns(s)) return 85;
@@ -392,6 +515,11 @@ fn bool classify_host(Ctx* c, char[] host_raw, usz off, uint base)
 	if (util::parse_ipv4(host, &o))
 	{
 		if (!c.priv && is_private(o)) return true;
+		if (!has_port && base == 0)
+		{
+			if (looks_like_version(o)) return true;
+			if (c.layer == Layer.XOR1) return true;
+		}
 		uint conf = 55;
 		if (has_port) { conf = 75; }
 		if (base > 0) { conf = base; }
@@ -402,6 +530,7 @@ fn bool classify_host(Ctx* c, char[] host_raw, usz off, uint base)
 	uint dc = domain_conf(host);
 	if (dc > 0)
 	{
+		if (base == 0 && c.layer == Layer.XOR1 && util::ulen(host) < 8) return true;
 		uint conf = dc;
 		if (base > 0 && dc < base) { conf = base; }
 		add(c, Kind.DOMAIN, host, off, conf);
@@ -412,6 +541,8 @@ fn bool classify_host(Ctx* c, char[] host_raw, usz off, uint base)
 
 fn void add(Ctx* c, Kind kind, char[] text, usz off, uint conf)
 {
+	if (blocked(off)) return;
+	if (c.layer == Layer.XOR1 && in_noxor(off)) return;
 	long cnt = (long)c.out.len();
 	for (long k = 0; k < cnt; k++)
 	{

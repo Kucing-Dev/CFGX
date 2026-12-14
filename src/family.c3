@@ -15,7 +15,7 @@ struct Marker
 	uint weight;
 }
 
-const String[*] NAMES = { "AsyncRAT", "Quasar", "Remcos", "njRAT", "RedLine", "Raccoon", "AgentTesla", "Lumma" };
+const String[*] NAMES = { "AsyncRAT", "Quasar", "Remcos", "njRAT", "RedLine", "Raccoon", "AgentTesla", "Lumma", "Pulsar" };
 
 const Marker[*] MARKERS = {
 	{ "AsyncRAT",   "rat",     "AsyncClient",           3 },
@@ -23,6 +23,9 @@ const Marker[*] MARKERS = {
 	{ "Quasar",     "rat",     "Quasar.Client",         3 },
 	{ "Quasar",     "rat",     "Quasar Client Startup", 3 },
 	{ "Quasar",     "rat",     "xClient",               2 },
+	{ "Quasar",     "rat",     "Quasar.Common",         2 },
+	{ "Pulsar",     "rat",     "Pulsar.Client",         3 },
+	{ "Pulsar",     "rat",     "Pulsar.Common",         3 },
 	{ "Remcos",     "rat",     "Remcos",                3 },
 	{ "Remcos",     "rat",     "Breaking-Security.Net", 3 },
 	{ "njRAT",      "rat",     "njRAT",                 3 },

@@ -401,7 +401,7 @@ fn void build_indicators()
 		{
 			if (exec)
 			{
-				add_ind("High-entropy executable section");
+				if (!g_dotnet) { add_ind("High-entropy executable section"); }
 			}
 			else
 			{

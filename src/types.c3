@@ -20,6 +20,8 @@ enum Layer : int
 	XORK,
 	RC4,
 	B64,
+	NETUS,
+	NETRES,
 }
 
 struct Finding
@@ -76,6 +78,8 @@ fn String Layer.label(self)
 	if (self == Layer.XOR1) return "xor-byte";
 	if (self == Layer.XORK) return "xor-key";
 	if (self == Layer.RC4) return "rc4";
+	if (self == Layer.NETUS) return "net-us";
+	if (self == Layer.NETRES) return "net-res";
 	return "base64";
 }
 

@@ -106,6 +106,7 @@ fn bool parse_ipv4(char[] s, uint[4]* oct)
 		if (i >= n || !is_digit(s[i])) return false;
 		uint v = 0;
 		usz d = 0;
+		usz ostart = i;
 		while (i < n && is_digit(s[i]))
 		{
 			v = v * 10 + (uint)(s[i] - '0');
@@ -113,6 +114,7 @@ fn bool parse_ipv4(char[] s, uint[4]* oct)
 			if (d > 3 || v > 255) return false;
 			i++;
 		}
+		if (d > 1 && s[ostart] == '0') return false;
 		(*oct)[k] = v;
 		if (k < 3)
 		{

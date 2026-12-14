@@ -6,3 +6,4 @@ lib/
 *.apk
 *.exe
 *.bin
+*.dex
