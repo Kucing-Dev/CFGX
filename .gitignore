@@ -1,9 +1,8 @@
 build/
-tests/
 tools/
 samples/
 lib/
+tests/
 *.apk
 *.exe
 *.bin
-*.dex

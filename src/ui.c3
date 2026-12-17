@@ -73,7 +73,7 @@ fn void banner()
 		io::printfn("  %s%s%s", p(ROWC[i]), LOGO[i], p(RST));
 	}
 	io::printn("");
-	io::printfn("  %s%sMALWARE CONFIG EXTRACTOR%s  %s·  static analysis  ·  never executes samples  ·  v0.4%s", p(BOLD), p(WHITE), p(RST), p(GRAY), p(RST));
+	io::printfn("  %s%sMALWARE CONFIG EXTRACTOR%s  %s·  static analysis  ·  never executes samples  ·  v0.5%s", p(BOLD), p(WHITE), p(RST), p(GRAY), p(RST));
 	io::print("  ");
 	gradient_line(62);
 	io::printn("");

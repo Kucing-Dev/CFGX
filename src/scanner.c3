@@ -352,6 +352,16 @@ fn void handle_token(Ctx* c, char[] raw, usz off, bool near)
 		return;
 	}
 
+	// key=value pairs: classify the value ("c2=panel.example.xyz", "ip=1.2.3.4:4444", "key=<hex>")
+	for (usz q = 0; q < tl; q++)
+	{
+		if (tok[q] == '=' && q + 1 < tl)
+		{
+			handle_token(c, tok[q + 1:tl - q - 1], off + q + 1, near);
+			return;
+		}
+	}
+
 	if (classify_host(c, tok, off, 0)) return;
 	if (check_wallet(c, tok, off, near)) return;
 

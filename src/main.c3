@@ -1,6 +1,6 @@
 module cfgx_app;
 import std::io, std::io::file;
-import cfgx::types, cfgx::ui, cfgx::util, cfgx::crypto, cfgx::scanner, cfgx::report, cfgx::pe, cfgx::dotnet;
+import cfgx::types, cfgx::ui, cfgx::util, cfgx::crypto, cfgx::scanner, cfgx::report, cfgx::pe, cfgx::dotnet, cfgx::xorauto;
 
 fn void usage()
 {
@@ -13,8 +13,8 @@ fn void usage()
 	io::printn("  --no-color        plain output");
 	io::printn("  --private         keep private/reserved IPv4 ranges");
 	io::printn("  --min-conf N      minimum confidence 0-100 (default 50, use 40 for deep)");
-	io::printn("  --no-xor          skip single-byte XOR brute force");
-	io::printn("  --xor-key HEX     also try a repeating-XOR key, e.g. 5a3c");
+	io::printn("  --no-xor          skip XOR brute force and automatic repeating-key recovery");
+	io::printn("  --xor-key HEX     also try a repeating-XOR key, e.g. 5a3c (found keys are printed in this form)");
 	io::printn("  --rc4-key TEXT    also try RC4 with this key");
 	io::printn("");
 	io::printn("  tip: APK = ZIP. use tools/scan_apk.sh <file.apk> to scan every part.");
@@ -172,6 +172,10 @@ fn int main(String[] args)
 				report::ui_step("xor-byte", "255 keys tried, no hits", false);
 			}
 		}
+
+		// layer 2b: automatic recovery of repeating-key XOR (key length 2..32)
+		xorauto::run(data, &findings, o.priv);
+		if (!o.json) { report::ui_xorauto(); }
 	}
 
 	// layer 3: user supplied repeating xor key

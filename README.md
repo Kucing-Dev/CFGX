@@ -13,7 +13,7 @@
 
 Static extraction of C2 endpoints, tokens, keys and behavior indicators from RAT / stealer samples, without ever executing them.
 
-![language](https://img.shields.io/badge/language-C3-5c7cfa) ![type](https://img.shields.io/badge/analysis-static-2f9e44) ![version](https://img.shields.io/badge/version-0.4-7048e8)
+![language](https://img.shields.io/badge/language-C3-5c7cfa) ![type](https://img.shields.io/badge/analysis-static-2f9e44) ![version](https://img.shields.io/badge/version-0.5-7048e8)
 
 </div>
 
@@ -34,6 +34,7 @@ Static extraction of C2 endpoints, tokens, keys and behavior indicators from RAT
 - ASCII and UTF-16LE strings (.NET and Windows strings)
 - Hidden base64 payloads, decoded and re-scanned
 - Single-byte XOR brute force (255 keys)
+- **Automatic repeating-key XOR recovery** (key length 2-32): known-plaintext attacks on the DOS stub (`This program cannot be run in DOS mode`, finds XOR-encoded PE payloads) and on `http://` / `https://`, plus detection of the key pattern left behind by zero padding. Recovered keys are printed aligned to file offset 0 and can be reused with `--xor-key`
 - Repeating XOR and RC4 with a key you supply
 
 **Analysis**
@@ -131,6 +132,7 @@ Every layer feeds the same classifier (IP, URL, domain, token, wallet, key), fam
 src/types.c3      Finding, Kind, Layer, Options
 src/util.c3       helpers, entropy, parsing, format detection
 src/crypto.c3     xor / xor-key / rc4 (in place)
+src/xorauto.c3    automatic repeating-key XOR recovery
 src/scanner.c3    string carving + IOC classifier
 src/family.c3     malware family registry (MARKERS table)
 src/behavior.c3   behavior indicator table (BEHS)
@@ -173,7 +175,8 @@ The bundled marker strings are heuristics. Check them against samples and threat
 - Packed samples (UPX, ConfuserEx, Themida, VMProtect) must be unpacked first.
 - AES-encrypted configs whose key is derived inside the code are not supported; that needs a dedicated per-family decoder.
 - Runtime-built strings (stack strings) and string obfuscators are not readable.
-- XOR brute force is limited to files up to 16 MB.
+- XOR brute force and key recovery are limited to files up to 16 MB.
+- Automatic key recovery needs a known-plaintext crib or zero padding; keys longer than 32 bytes, or data without those hints, are not recovered. Rolling or position-dependent XOR schemes are not covered.
 - The risk score is a rough estimate, not a verdict.
 
 ## Contributing

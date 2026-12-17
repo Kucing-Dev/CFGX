@@ -1,6 +1,6 @@
 module cfgx::report;
 import std::io;
-import cfgx::types, cfgx::ui, cfgx::util, cfgx::family, cfgx::behavior, cfgx::pe, cfgx::dotnet;
+import cfgx::types, cfgx::ui, cfgx::util, cfgx::family, cfgx::behavior, cfgx::pe, cfgx::dotnet, cfgx::xorauto;
 
 fn String region(usz off)
 {
@@ -168,6 +168,7 @@ fn uint risk_score(FindingList* list, Options* o)
 	s += ep * 8 + toks * 20 + keys * 4;
 	s += pe::risk_points();
 	s += dotnet::risk_points();
+	s += xorauto::risk_points();
 	if (s > 100) { s = 100; }
 	return s;
 }
@@ -258,6 +259,7 @@ fn void ui_group(String title, String accent, FindingList* list, bool endpoints,
 			ui::rail();
 			io::printf("%s╰─%s %s", ui::p(ui::GRAY), ui::p(ui::RST), f.layer.label());
 			if (f.layer == Layer.XOR1) { io::printf(" 0x%02x", f.layer_key); }
+			if (f.layer == Layer.XORK && f.layer_key > 0) { io::printf(" #%d", f.layer_key); }
 			io::printf(" %s·%s @0x%08x", ui::p(ui::GRAY), ui::p(ui::RST), f.offset);
 			String rg = region(f.offset);
 			if (rg.len > 0) { io::printf(" %s·%s %s%s%s", ui::p(ui::GRAY), ui::p(ui::RST), ui::p(ui::CYAN), rg, ui::p(ui::RST)); }
@@ -339,6 +341,8 @@ fn void json(String path, char[] data, FindingList* list, Options* o)
 	json_pe();
 	io::print(",\"dotnet\":");
 	json_net();
+	io::print(",\"xor_auto\":");
+	json_xorauto();
 	io::print(",\"families\":[");
 	family::Match[16] m;
 	usz n = family::detect(&m);
@@ -741,4 +745,67 @@ fn void json_net()
 		if (dotnet::g_nres[i].embedded) { io::print("true}"); } else { io::print("false}"); }
 	}
 	io::print("]}");
+}
+
+
+fn void print_key_hex(char[] key, uint kl, usz shift)
+{
+	for (uint j = 0; j < kl; j++)
+	{
+		io::printf("%02x", (uint)key[(shift + (usz)j) % (usz)kl]);
+	}
+}
+
+fn void ui_xorauto()
+{
+	uint kept = xorauto::kept_count();
+	if (kept == 0)
+	{
+		ui_step("xor-auto", "no repeating-key XOR found", false);
+		return;
+	}
+	ui::rail();
+	io::printf("%s◉%s xor-auto    ", ui::p(ui::GREEN), ui::p(ui::RST));
+	io::printfn("%s%d repeating-key candidate(s) recovered%s", ui::p(ui::GRAY), kept, ui::p(ui::RST));
+	for (uint i = 0; i < xorauto::g_ncands; i++)
+	{
+		xorauto::Cand c = xorauto::g_cands[i];
+		if (!c.keep) continue;
+		ui::rail();
+		io::printf("   %s#%d%s  %skey%s ", ui::p(ui::YELLOW), i + 1, ui::p(ui::RST), ui::p(ui::GRAY), ui::p(ui::RST));
+		io::printf("%s", ui::p(ui::BOLD));
+		print_key_hex(c.key[:c.len], c.len, 0);
+		io::printf("%s", ui::p(ui::RST));
+		io::printf(" %s· len %d ·%s %s", ui::p(ui::GRAY), c.len, ui::p(ui::RST), xorauto::method_label(c.method));
+		if (c.ispe) { io::printf("  %s⚑ embedded PE at 0x%08x%s", ui::p(ui::RED), c.blob, ui::p(ui::RST)); }
+		io::printfn("  %s%d finding(s)%s", ui::p(ui::GRAY), c.nfind, ui::p(ui::RST));
+		if (c.ispe)
+		{
+			ui::rail();
+			io::printf("      %skey as applied from the PE start:%s ", ui::p(ui::GRAY), ui::p(ui::RST));
+			print_key_hex(c.key[:c.len], c.len, c.blob);
+			io::printn("");
+		}
+	}
+	ui::rail();
+	io::printfn("   %skeys are aligned to file offset 0: reuse with --xor-key%s", ui::p(ui::GRAY), ui::p(ui::RST));
+}
+
+fn void json_xorauto()
+{
+	io::print("[");
+	bool first = true;
+	for (uint i = 0; i < xorauto::g_ncands; i++)
+	{
+		xorauto::Cand c = xorauto::g_cands[i];
+		if (!c.keep) continue;
+		if (!first) { io::print(","); }
+		first = false;
+		io::print("{\"key\":\"");
+		print_key_hex(c.key[:c.len], c.len, 0);
+		io::printf("\",\"length\":%d,\"method\":\"%s\",\"offset\":%d,\"embedded_pe\":", c.len, xorauto::method_label(c.method), c.pos);
+		if (c.ispe) { io::print("true"); } else { io::print("false"); }
+		io::printf(",\"pe_offset\":%d,\"findings\":%d}", c.blob, c.nfind);
+	}
+	io::print("]");
 }
